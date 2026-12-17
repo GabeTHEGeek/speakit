@@ -2,7 +2,7 @@ import type { MainView } from "../../ui/mainView";
 import type { ActiveTarget, AppStatus, FocusTarget } from "../../types";
 import { AudioRecorder } from "../../services/audioRecorder";
 import { languageForEngine, livePreviewAvailable, settings } from "../../services/settings";
-import type { DictationLanguage, SpeechEngine } from "../../services/settings";
+import type { SpeechEngine, TranscriptionLanguage } from "../../services/settings";
 import { errorDetails, logEvent, native } from "../../platform/native";
 import { LivePreview } from "./livePreview";
 
@@ -191,7 +191,7 @@ export class DictationFlow {
     focusTarget: FocusTarget | null,
     targetPid: number,
     engine: SpeechEngine,
-    language: DictationLanguage,
+    language: TranscriptionLanguage,
   ) {
     this.pendingProcessing += 1;
     logEvent("transcription.queued", `pending=${this.pendingProcessing} samples=${recording.downsampled.length}`);
@@ -219,7 +219,7 @@ export class DictationFlow {
     focusTarget: FocusTarget | null,
     targetPid: number,
     engine: SpeechEngine,
-    language: DictationLanguage,
+    language: TranscriptionLanguage,
   ) {
     let text: string;
     try {

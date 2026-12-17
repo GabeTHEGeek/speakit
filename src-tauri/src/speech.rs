@@ -133,11 +133,12 @@ pub(crate) async fn transcribe(
 ) -> Result<String, String> {
     let started = Instant::now();
     let engine = engine.unwrap_or_else(|| "whisper".into());
-    // Whisper small.en is English only, so only Canary honours another language.
-    let language = if engine == "canary" {
-        dictation_language(language.as_deref())
-    } else {
-        "en"
+    // Whisper small.en is English only and Parakeet detects the language on
+    // its own, so only Canary honours the chosen language.
+    let language = match engine.as_str() {
+        "canary" => dictation_language(language.as_deref()),
+        "parakeet" => "auto",
+        _ => "en",
     };
     let (samples, audio) = level_audio(samples);
     append_log(
@@ -152,6 +153,9 @@ pub(crate) async fn transcribe(
     );
     let result: Result<String, String> =
         tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+            if engine == "parakeet" {
+                return crate::parakeet::transcribe_parakeet(&samples, language);
+            }
             if engine == "canary" {
                 let canary = crate::canary::transcribe_canary(&samples, language)?;
                 // The Whisper fallback is English only, so it cannot help other languages.
@@ -323,8 +327,12 @@ pub(crate) fn finalize_transcript(text: &str) -> String {
     finalize_transcript_in(text, "en")
 }
 
-/// Cleans a transcript. English also gets spoken punctuation commands and
-/// conversational formatting; other languages keep the model's own punctuation.
+/// Cleans a transcript. Every language loses filler sounds such as "uh" and
+/// "ähm", starts with a capital and ends with punctuation. English also gets
+/// spoken punctuation commands and conversational formatting; other languages
+/// otherwise keep the model's own punctuation. `language` is "auto" when the
+/// engine detected the language itself, which applies only the rules that are
+/// safe in every language.
 pub(crate) fn finalize_transcript_in(text: &str, language: &str) -> String {
     let output = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if output.is_empty() {
@@ -363,11 +371,81 @@ pub(crate) fn finalize_transcript_in(text: &str, language: &str) -> String {
         );
         return String::new();
     }
+    let output = remove_fillers(&output, language);
+    if output.is_empty() {
+        return output;
+    }
     if language == "en" {
         format_dictation(&output)
     } else {
-        output
+        tidy_sentence(&output)
     }
+}
+
+/// Hesitation sounds that are not words in any language SpeakIt transcribes.
+const FILLERS: &[&str] = &[
+    "umm", "ummm", "uh", "uhh", "uhhh", "uhm", "uhmm", "erm", "ehm", "hm", "hmm", "hmmm", "mmm",
+    "äh", "ähm", "ähh", "öh", "öhm", "euh", "heu",
+];
+
+fn is_filler(core: &str, word: &str, language: &str, at_sentence_start: bool) -> bool {
+    if FILLERS.contains(&core) {
+        return true;
+    }
+    match core {
+        // "um" is a German word ("um fünf Uhr", "dreht sich um"), so outside
+        // English only an opening "Um," counts as a filler.
+        "um" => language == "en" || (at_sentence_start && word.ends_with(',')),
+        "er" => language == "en",
+        "em" | "emm" => language == "es",
+        _ => false,
+    }
+}
+
+/// Drops filler sounds, keeping the sentence around them readable: a filler
+/// that ended a sentence hands its full stop to the word before it, and one
+/// that opened a sentence hands its capital to the word after it.
+fn remove_fillers(text: &str, language: &str) -> String {
+    let mut kept: Vec<String> = Vec::new();
+    let mut capitalize_next = false;
+    for word in text.split_whitespace() {
+        let at_sentence_start = kept.last().map_or(true, |last| word_ends_sentence(last));
+        let core = normalized_word(word);
+        if !core.is_empty() && is_filler(&core, word, language, at_sentence_start) {
+            let trailing = word.trim_start_matches(|character: char| {
+                !matches!(character, '.' | '?' | '!' | ',' | ';' | ':' | '…')
+            });
+            if let (Some(last), "." | "?" | "!") = (kept.last_mut(), trailing) {
+                let trimmed = last.trim_end_matches([',', ';', ':']).len();
+                last.truncate(trimmed);
+                if !word_ends_sentence(last) {
+                    last.push_str(trailing);
+                }
+            }
+            capitalize_next |= at_sentence_start;
+            continue;
+        }
+        kept.push(if capitalize_next {
+            capitalize(word)
+        } else {
+            word.to_string()
+        });
+        capitalize_next = false;
+    }
+    if let Some(last) = kept.last_mut() {
+        let trimmed = last.trim_end_matches([',', ';', ':']).len();
+        last.truncate(trimmed);
+    }
+    kept.retain(|word| !word.is_empty());
+    kept.join(" ")
+}
+
+/// Light formatting for languages without English's rules: a capital at the
+/// start, no stray space before a comma or full stop, and closing punctuation.
+fn tidy_sentence(text: &str) -> String {
+    let mut output = capitalize(text).replace(" ,", ",").replace(" .", ".");
+    finish_sentence(&mut output, false);
+    output
 }
 
 fn format_dictation(text: &str) -> String {
@@ -549,10 +627,72 @@ mod tests {
             "Wie geht es dir comma heute?"
         );
         assert_eq!(
-            finalize_transcript_in("  bonjour   tout le monde. ", "fr"),
-            "bonjour tout le monde."
+            finalize_transcript_in("  bonjour   tout le monde ", "fr"),
+            "Bonjour tout le monde."
+        );
+        assert_eq!(
+            finalize_transcript_in("Ça va ? Oui !", "fr"),
+            "Ça va ? Oui !"
         );
         assert_eq!(finalize_transcript_in("music", "es"), "");
+    }
+
+    #[test]
+    fn filler_words_are_removed() {
+        assert_eq!(
+            finalize_transcript("Um, so I think, uh, we should ship it"),
+            "So I think, we should ship it."
+        );
+        assert_eq!(
+            finalize_transcript("I was going to say umm the report is done"),
+            "I was going to say the report is done."
+        );
+        assert_eq!(
+            finalize_transcript("That works. Uh, what about Friday? Hmm."),
+            "That works. What about Friday?"
+        );
+        assert_eq!(finalize_transcript("We could try, uh"), "We could try.");
+        assert_eq!(finalize_transcript("Uh, um."), "");
+    }
+
+    #[test]
+    fn fillers_are_removed_in_other_languages() {
+        assert_eq!(
+            finalize_transcript_in("Ähm, ich glaube, äh, das passt.", "de"),
+            "Ich glaube, das passt."
+        );
+        assert_eq!(
+            finalize_transcript_in("Euh, je pense que c'est bon.", "fr"),
+            "Je pense que c'est bon."
+        );
+        assert_eq!(
+            finalize_transcript_in("Em, creo que sí.", "es"),
+            "Creo que sí."
+        );
+        assert_eq!(
+            finalize_transcript_in("Uhm, ok, ci vediamo domani", "auto"),
+            "Ok, ci vediamo domani."
+        );
+    }
+
+    #[test]
+    fn real_words_that_sound_like_fillers_are_kept() {
+        assert_eq!(
+            finalize_transcript_in("Wir treffen uns um fünf Uhr.", "de"),
+            "Wir treffen uns um fünf Uhr."
+        );
+        assert_eq!(
+            finalize_transcript_in("Er dreht sich um, und geht.", "auto"),
+            "Er dreht sich um, und geht."
+        );
+        assert_eq!(
+            finalize_transcript_in("Ele mora em Lisboa.", "auto"),
+            "Ele mora em Lisboa."
+        );
+        assert_eq!(
+            finalize_transcript_in("Es ist 5 mm breit.", "auto"),
+            "Es ist 5 mm breit."
+        );
     }
 
     #[test]
