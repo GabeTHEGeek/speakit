@@ -116,23 +116,36 @@ pub(crate) async fn download_canary_model(app: tauri::AppHandle) -> Result<(), S
             );
             continue;
         }
-        download_file(&app, url, &destination, index).await?;
+        download_file(
+            &app,
+            "canary-download-progress",
+            url,
+            &destination,
+            index,
+            FILES.len(),
+        )
+        .await
+        .map_err(|error| format!("Canary {error}"))?;
     }
     append_log("canary.download.complete", "ok");
     Ok(())
 }
 
-async fn download_file(
+/// Downloads one model file, reporting overall progress as file `index` of
+/// `file_count` on `event`. Shared by the ONNX engines.
+pub(crate) async fn download_file(
     app: &tauri::AppHandle,
+    event: &str,
     url: &str,
     destination: &Path,
     index: usize,
+    file_count: usize,
 ) -> Result<(), String> {
     let response = reqwest::get(url)
         .await
-        .map_err(|error| format!("Canary download failed: {error}"))?;
+        .map_err(|error| format!("download failed: {error}"))?;
     if !response.status().is_success() {
-        return Err(format!("Canary download returned {}", response.status()));
+        return Err(format!("download returned {}", response.status()));
     }
     let total = response.content_length().unwrap_or(0);
     let temporary = destination.with_extension("download");
@@ -149,8 +162,8 @@ async fn download_file(
         received += chunk.len() as u64;
         if total > 0 {
             let file_progress = received as f64 / total as f64;
-            let overall = (index as f64 + file_progress) / FILES.len() as f64 * 100.0;
-            let _ = app.emit_to("main", "canary-download-progress", overall);
+            let overall = (index as f64 + file_progress) / file_count as f64 * 100.0;
+            let _ = app.emit_to("main", event, overall);
         }
     }
     file.flush().await.map_err(|error| error.to_string())?;

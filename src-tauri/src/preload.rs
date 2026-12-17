@@ -14,6 +14,7 @@ use crate::logging::append_log;
 pub(crate) enum Engine {
     Canary,
     Whisper,
+    Parakeet,
 }
 
 impl Engine {
@@ -21,6 +22,7 @@ impl Engine {
         match self {
             Engine::Canary => "canary",
             Engine::Whisper => "whisper",
+            Engine::Parakeet => "parakeet",
         }
     }
 
@@ -28,6 +30,7 @@ impl Engine {
         match value.trim() {
             "canary" => Some(Engine::Canary),
             "whisper" => Some(Engine::Whisper),
+            "parakeet" => Some(Engine::Parakeet),
             _ => None,
         }
     }
@@ -60,18 +63,11 @@ pub(crate) fn remember_engine(engine: Engine) {
 
 /// Picks the engine to preload. With no remembered choice, only preload when
 /// exactly one engine is installed, since that is the only one the app can use.
-fn choose_engine(
-    remembered: Option<Engine>,
-    canary_installed: bool,
-    whisper_installed: bool,
-) -> Option<Engine> {
+fn choose_engine(remembered: Option<Engine>, installed: &[Engine]) -> Option<Engine> {
     match remembered {
-        Some(Engine::Canary) if canary_installed => Some(Engine::Canary),
-        Some(Engine::Whisper) if whisper_installed => Some(Engine::Whisper),
-        Some(_) => None,
-        None => match (canary_installed, whisper_installed) {
-            (true, false) => Some(Engine::Canary),
-            (false, true) => Some(Engine::Whisper),
+        Some(engine) => installed.contains(&engine).then_some(engine),
+        None => match installed {
+            [only] => Some(*only),
             _ => None,
         },
     }
@@ -82,9 +78,16 @@ pub(crate) fn start() {
         .and_then(|path| std::fs::read_to_string(path).ok())
         .as_deref()
         .and_then(Engine::parse);
-    let canary_installed = crate::canary::canary_ready().unwrap_or(false);
-    let whisper_installed = crate::speech::model_ready().unwrap_or(false);
-    let Some(engine) = choose_engine(remembered, canary_installed, whisper_installed) else {
+    let installed: Vec<Engine> = [
+        (Engine::Canary, crate::canary::canary_ready()),
+        (Engine::Whisper, crate::speech::model_ready()),
+        (Engine::Parakeet, crate::parakeet::parakeet_ready()),
+    ]
+    .into_iter()
+    .filter(|(_, ready)| *ready.as_ref().unwrap_or(&false))
+    .map(|(engine, _)| engine)
+    .collect();
+    let Some(engine) = choose_engine(remembered, &installed) else {
         append_log("preload.skipped", "no installed engine to preload");
         return;
     };
@@ -96,6 +99,7 @@ pub(crate) fn start() {
             let result = match engine {
                 Engine::Canary => crate::canary::preload(),
                 Engine::Whisper => crate::speech::preload(),
+                Engine::Parakeet => crate::parakeet::preload(),
             };
             match result {
                 Ok(()) => append_log(
@@ -120,28 +124,35 @@ mod tests {
 
     #[test]
     fn remembered_engine_is_preloaded_when_installed() {
+        use Engine::*;
         assert_eq!(
-            choose_engine(Some(Engine::Whisper), true, true),
-            Some(Engine::Whisper)
+            choose_engine(Some(Whisper), &[Canary, Whisper]),
+            Some(Whisper)
         );
         assert_eq!(
-            choose_engine(Some(Engine::Canary), true, true),
-            Some(Engine::Canary)
+            choose_engine(Some(Canary), &[Canary, Whisper]),
+            Some(Canary)
         );
-        assert_eq!(choose_engine(Some(Engine::Canary), false, true), None);
+        assert_eq!(
+            choose_engine(Some(Parakeet), &[Canary, Parakeet]),
+            Some(Parakeet)
+        );
+        assert_eq!(choose_engine(Some(Canary), &[Whisper]), None);
     }
 
     #[test]
     fn without_a_remembered_engine_only_an_unambiguous_install_is_preloaded() {
-        assert_eq!(choose_engine(None, true, false), Some(Engine::Canary));
-        assert_eq!(choose_engine(None, false, true), Some(Engine::Whisper));
-        assert_eq!(choose_engine(None, true, true), None);
-        assert_eq!(choose_engine(None, false, false), None);
+        use Engine::*;
+        assert_eq!(choose_engine(None, &[Canary]), Some(Canary));
+        assert_eq!(choose_engine(None, &[Whisper]), Some(Whisper));
+        assert_eq!(choose_engine(None, &[Parakeet]), Some(Parakeet));
+        assert_eq!(choose_engine(None, &[Canary, Whisper]), None);
+        assert_eq!(choose_engine(None, &[]), None);
     }
 
     #[test]
     fn engine_names_round_trip() {
-        for engine in [Engine::Canary, Engine::Whisper] {
+        for engine in [Engine::Canary, Engine::Whisper, Engine::Parakeet] {
             assert_eq!(Engine::parse(engine.as_str()), Some(engine));
         }
         assert_eq!(Engine::parse("whisper\n"), Some(Engine::Whisper));

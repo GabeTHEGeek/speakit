@@ -4,6 +4,7 @@ mod feedback;
 mod insertion;
 mod logging;
 mod overlay;
+mod parakeet;
 mod permissions;
 mod preload;
 mod process;
@@ -16,6 +17,7 @@ use feedback::{play_activation_sound, play_stop_sound};
 use insertion::{focused_text_target, frontmost_app, frontmost_target, paste_text};
 use logging::{append_log, log_event};
 use overlay::{hide_overlay, main_window_target, show_overlay};
+use parakeet::{download_parakeet_model, parakeet_ready, prepare_parakeet_model};
 use permissions::{accessibility_ready, app_install_location, request_accessibility_permission};
 use speech::{download_model, model_ready, prepare_model, transcribe, transcribe_preview};
 use tauri::Manager;
@@ -54,6 +56,9 @@ pub fn run() {
             canary_ready,
             download_canary_model,
             prepare_canary_model,
+            parakeet_ready,
+            download_parakeet_model,
+            prepare_parakeet_model,
             play_activation_sound,
             play_stop_sound,
             paste_text,
