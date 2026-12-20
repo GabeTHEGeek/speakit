@@ -113,10 +113,11 @@ test("long previews keep the newest words", () => {
   assert.ok(tail.length <= 42);
 });
 
-test("live preview is on by default, Canary only, and the toggle saves changes", () => {
+test("live preview is on by default, Canary and Parakeet only, and the toggle saves changes", () => {
   saved.clear();
   assert.equal(settings.livePreview, true);
   assert.equal(livePreviewAvailable("canary"), true);
+  assert.equal(livePreviewAvailable("parakeet"), true);
   assert.equal(livePreviewAvailable("whisper"), false);
   const listeners = [];
   const toggle = { checked: false, addEventListener: (_type, listener) => listeners.push(listener) };

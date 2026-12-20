@@ -8,7 +8,7 @@ globalThis.localStorage = {
   removeItem: (key) => saved.delete(key),
 };
 
-const { settings, languageForEngine, isDictationLanguage, dictationLanguages } = await import("../src/services/settings.ts");
+const { settings, languageForEngine, isDictationLanguage, dictationLanguages, parakeetLanguages, speechEngines } = await import("../src/services/settings.ts");
 const { setupLanguagePicker } = await import("../src/ui/languagePicker.ts");
 
 test("dictation language defaults to English and ignores unknown values", () => {
@@ -26,9 +26,25 @@ test("the picker offers exactly the languages Canary Flash supports", () => {
   assert.equal(isDictationLanguage("it"), false);
 });
 
-test("Whisper always transcribes English whatever language is chosen", () => {
+test("Whisper always transcribes English and Parakeet detects the language", () => {
   assert.equal(languageForEngine("canary", "es"), "es");
   assert.equal(languageForEngine("whisper", "es"), "en");
+  assert.equal(languageForEngine("parakeet", "es"), "auto");
+});
+
+test("the saved engine can be Parakeet and unknown engines fall back to Canary", () => {
+  saved.clear();
+  assert.equal(settings.speechEngine, "canary");
+  settings.speechEngine = "parakeet";
+  assert.equal(settings.speechEngine, "parakeet");
+  saved.set("speechEngine", "other");
+  assert.equal(settings.speechEngine, "canary");
+  assert.deepEqual(Object.keys(speechEngines).sort(), ["canary", "parakeet", "whisper"]);
+});
+
+test("Parakeet lists 25 languages, including every Canary language", () => {
+  assert.equal(parakeetLanguages.length, 25);
+  for (const { label } of dictationLanguages) assert.ok(parakeetLanguages.includes(label), label);
 });
 
 test("the picker shows the saved language and saves a new choice", () => {

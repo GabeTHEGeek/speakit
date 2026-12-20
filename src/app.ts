@@ -3,7 +3,7 @@ import { DictationFlow } from "./features/dictation/dictationFlow";
 import { errorDetails, logEvent, native } from "./platform/native";
 import { AudioRecorder, requestMicrophoneStream } from "./services/audioRecorder";
 import { GlobalHotkeys, shortcutFromEvent, shortcutLabel } from "./services/globalHotkeys";
-import { settings } from "./services/settings";
+import { settings, speechEngines } from "./services/settings";
 import type { SpeechEngine } from "./services/settings";
 import { renderMainView } from "./ui/mainView";
 import { createHistoryStore } from "./features/history/historyStore";
@@ -26,8 +26,19 @@ export function startMainApp(iconUrl: string) {
   let microphoneReady = settings.microphoneReady;
   let accessibilityReady = false;
   let modelIsReady = false;
-  let canaryInstalled = false;
-  let whisperInstalled = false;
+  const installed: Record<SpeechEngine, boolean> = { canary: false, parakeet: false, whisper: false };
+  const engineOrder: SpeechEngine[] = ["canary", "parakeet", "whisper"];
+  const engineCommands: Record<SpeechEngine, { ready: () => Promise<boolean>; download: () => Promise<unknown>; prepare: () => Promise<unknown> }> = {
+    canary: { ready: native.canaryReady, download: native.downloadCanaryModel, prepare: native.prepareCanaryModel },
+    parakeet: { ready: native.parakeetReady, download: native.downloadParakeetModel, prepare: native.prepareParakeetModel },
+    whisper: { ready: native.modelReady, download: native.downloadModel, prepare: native.prepareModel },
+  };
+  const engineControls = {
+    canary: { card: view.canaryCard, state: view.canaryState, select: view.selectCanary, download: view.downloadCanary },
+    parakeet: { card: view.parakeetCard, state: view.parakeetState, select: view.selectParakeet, download: view.downloadParakeet },
+    whisper: { card: view.whisperCard, state: view.whisperState, select: view.selectWhisper, download: view.downloadWhisper },
+  };
+  const readyLabel = (engine: SpeechEngine) => engine === "canary" ? "Canary Flash (experimental)" : speechEngines[engine].full;
 
   let dictation: DictationFlow;
   const hotkeys = new GlobalHotkeys(shortcut, () => void dictation.start(true), () => void dictation.stop());
@@ -48,33 +59,28 @@ export function startMainApp(iconUrl: string) {
   dictation.attachManualControls();
 
   function renderModels() {
-    const canarySelected = speechEngine === "canary";
-    view.canaryCard.classList.toggle("selected", canarySelected);
-    view.whisperCard.classList.toggle("selected", !canarySelected);
-    view.canaryState.textContent = canaryInstalled ? "Installed" : "Not installed";
-    view.whisperState.textContent = whisperInstalled ? "Installed" : "Not installed";
-    view.selectCanary.textContent = canarySelected ? "Selected" : "Use Canary";
-    view.selectWhisper.textContent = canarySelected ? "Use Whisper" : "Selected";
-    view.selectCanary.disabled = canarySelected;
-    view.selectWhisper.disabled = !canarySelected;
-    view.selectCanary.classList.toggle("primary", !canarySelected);
-    view.selectWhisper.classList.toggle("primary", canarySelected);
-    view.downloadCanary.classList.toggle("hidden", canaryInstalled);
-    view.downloadWhisper.classList.toggle("hidden", whisperInstalled);
-    view.downloadCanary.disabled = false;
-    view.downloadWhisper.disabled = false;
-    view.downloadCanary.textContent = "Download · 214 MB";
-    view.downloadWhisper.textContent = "Download · 466 MB";
+    for (const engine of engineOrder) {
+      const selected = engine === speechEngine;
+      const controls = engineControls[engine];
+      controls.card.classList.toggle("selected", selected);
+      controls.state.textContent = installed[engine] ? "Installed" : "Not installed";
+      controls.select.textContent = selected ? "Selected" : `Use ${speechEngines[engine].short}`;
+      controls.select.disabled = selected;
+      controls.select.classList.toggle("primary", !selected);
+      controls.download.classList.toggle("hidden", installed[engine]);
+      controls.download.disabled = false;
+      controls.download.textContent = `Download · ${speechEngines[engine].size}`;
+    }
   }
 
   function configureModelSetup(engine: SpeechEngine) {
-    const canary = engine === "canary";
-    view.modelSetupCopy.textContent = canary
-      ? "SpeakIt uses Canary Flash by default. Its free model is about 214 MB and stays entirely on this Mac."
-      : "Whisper small.en is about 466 MB and stays entirely on this Mac.";
+    const { short, full, size } = speechEngines[engine];
+    view.modelSetupCopy.textContent = engine === "canary"
+      ? `SpeakIt uses Canary Flash by default. Its free model is about ${size} and stays entirely on this Mac.`
+      : `${full} is about ${size} and stays entirely on this Mac.`;
     view.downloadProgress.style.width = "0";
     view.downloadLabel.textContent = "Ready to download";
-    view.downloadModelButton.textContent = `Download ${canary ? "Canary Flash" : "Whisper"}`;
+    view.downloadModelButton.textContent = `Download ${short}`;
     view.downloadModelButton.disabled = false;
     view.modelSetup.classList.remove("hidden");
   }
@@ -83,23 +89,22 @@ export function startMainApp(iconUrl: string) {
     if (!dictation.isReady) return;
     speechEngine = next;
     settings.speechEngine = next;
-    modelIsReady = next === "canary" ? canaryInstalled : whisperInstalled;
+    modelIsReady = installed[next];
     dictation.setModelReady(modelIsReady);
     renderModels();
     if (!modelIsReady) {
       configureModelSetup(next);
-      dictation.setStatus("error", `Download ${next === "canary" ? "Canary Flash" : "Whisper"} before dictating`);
+      dictation.setStatus("error", `Download ${speechEngines[next].short} before dictating`);
       window.setTimeout(() => dictation.setStatus("ready", "Focus a text box, then hold the shortcut"), 2200);
       return;
     }
     view.modelSetup.classList.add("hidden");
-    view.modelState.textContent = `Preparing ${next === "canary" ? "Canary Flash" : "Whisper small.en"}…`;
+    view.modelState.textContent = `Preparing ${speechEngines[next].full}…`;
     try {
-      if (next === "canary") await native.prepareCanaryModel();
-      else await native.prepareModel();
+      await engineCommands[next].prepare();
       if (!hotkeys.isRegistered) await hotkeys.bind(shortcut);
-      view.modelState.textContent = `${next === "canary" ? "Canary Flash (experimental)" : "Whisper small.en"} ready`;
-      dictation.setStatus("ready", `${next === "canary" ? "Canary Flash" : "Whisper"} selected`);
+      view.modelState.textContent = `${readyLabel(next)} ready`;
+      dictation.setStatus("ready", `${speechEngines[next].short} selected`);
     } catch (error) {
       modelIsReady = false;
       dictation.setModelReady(false);
@@ -107,44 +112,45 @@ export function startMainApp(iconUrl: string) {
     }
   }
 
-  view.selectCanary.addEventListener("click", () => void selectEngine("canary"));
-  view.selectWhisper.addEventListener("click", () => void selectEngine("whisper"));
-  void listen<number>("canary-download-progress", (event) => {
-    const percent = Math.round(Math.max(0, Math.min(100, event.payload)));
-    view.downloadProgress.style.width = `${percent}%`;
-    view.downloadLabel.textContent = `Downloading… ${percent}%`;
-    view.downloadCanary.textContent = `Downloading… ${percent}%`;
-  });
+  const progressEvents: Record<SpeechEngine, string> = {
+    canary: "canary-download-progress",
+    parakeet: "parakeet-download-progress",
+    whisper: "model-download-progress",
+  };
+  for (const engine of engineOrder) {
+    engineControls[engine].select.addEventListener("click", () => void selectEngine(engine));
+    engineControls[engine].download.addEventListener("click", () => void installEngine(engine));
+    void listen<number>(progressEvents[engine], (event) => {
+      const percent = Math.round(Math.max(0, Math.min(100, event.payload)));
+      view.downloadProgress.style.width = `${percent}%`;
+      view.downloadLabel.textContent = `Downloading… ${percent}%`;
+      engineControls[engine].download.textContent = `Downloading… ${percent}%`;
+    });
+  }
 
   async function installEngine(engine: SpeechEngine) {
     speechEngine = engine;
     settings.speechEngine = engine;
     renderModels();
-    const action = engine === "canary" ? view.downloadCanary : view.downloadWhisper;
+    const action = engineControls[engine].download;
     action.disabled = true;
     action.textContent = "Starting…";
     view.downloadModelButton.disabled = true;
     view.downloadModelButton.textContent = "Downloading…";
     try {
-      if (engine === "canary") await native.downloadCanaryModel();
-      else await native.downloadModel();
+      await engineCommands[engine].download();
       action.textContent = "Preparing…";
       view.downloadLabel.textContent = "Preparing speech model…";
-      if (engine === "canary") {
-        await native.prepareCanaryModel();
-        canaryInstalled = true;
-      } else {
-        await native.prepareModel();
-        whisperInstalled = true;
-      }
+      await engineCommands[engine].prepare();
+      installed[engine] = true;
       modelIsReady = true;
       dictation.setModelReady(true);
       if (!hotkeys.isRegistered) await hotkeys.bind(shortcut);
       renderModels();
       view.downloadProgress.style.width = "100%";
       view.downloadLabel.textContent = "Download complete";
-      view.modelState.textContent = `${engine === "canary" ? "Canary Flash" : "Whisper small.en"} ready`;
-      dictation.setStatus("ready", `${engine === "canary" ? "Canary Flash" : "Whisper"} is ready`);
+      view.modelState.textContent = `${speechEngines[engine].full} ready`;
+      dictation.setStatus("ready", `${speechEngines[engine].short} is ready`);
       window.setTimeout(() => view.modelSetup.classList.add("hidden"), 450);
     } catch (error) {
       action.disabled = false;
@@ -156,8 +162,6 @@ export function startMainApp(iconUrl: string) {
     }
   }
 
-  view.downloadCanary.addEventListener("click", () => void installEngine("canary"));
-  view.downloadWhisper.addEventListener("click", () => void installEngine("whisper"));
 
   function renderShortcut() {
     const parts = shortcutLabel(shortcut).split(" ");
@@ -256,12 +260,6 @@ export function startMainApp(iconUrl: string) {
     view.permissionSetup.classList.add("hidden");
   });
 
-  void listen<number>("model-download-progress", (event) => {
-    const percent = Math.max(0, Math.min(100, event.payload));
-    view.downloadProgress.style.width = `${percent}%`;
-    view.downloadLabel.textContent = `Downloading… ${Math.round(percent)}%`;
-    view.downloadWhisper.textContent = `Downloading… ${Math.round(percent)}%`;
-  });
   view.downloadModelButton.addEventListener("click", () => void installEngine(speechEngine));
 
   async function refreshAccessibility() {
@@ -294,7 +292,7 @@ export function startMainApp(iconUrl: string) {
       `Microphone device: ${micLabel}`,
       `Microphone peak: ${micPeak.toFixed(5)}`,
       `Accessibility: ${report.accessibilityReady ? "PASS" : "FAILED"}`,
-      `Speech model: ${speechEngine === "canary" ? "Canary Flash" : "Whisper small.en"} — ${report.modelReady ? `PASS (${report.modelSizeMb.toFixed(1)} MB)` : "FAILED"}`,
+      `Speech model: ${speechEngines[speechEngine].full} — ${report.modelReady ? `PASS (${report.modelSizeMb.toFixed(1)} MB)` : "FAILED"}`,
       `Installation: ${report.installLocation}`,
       `Executable: ${report.executablePath}`,
       `Log: ${report.logPath}`,
@@ -339,19 +337,17 @@ export function startMainApp(iconUrl: string) {
     const started = performance.now();
     try {
       view.modelState.textContent = "Checking speech model…";
-      [whisperInstalled, canaryInstalled] = await Promise.all([
-        native.modelReady(),
-        native.canaryReady().catch(() => false),
-      ]);
-      modelIsReady = speechEngine === "canary" ? canaryInstalled : whisperInstalled;
+      const ready = await Promise.all(engineOrder.map((engine) =>
+        engine === "whisper" ? engineCommands[engine].ready() : engineCommands[engine].ready().catch(() => false)));
+      engineOrder.forEach((engine, index) => { installed[engine] = ready[index]; });
+      modelIsReady = installed[speechEngine];
       dictation.setModelReady(modelIsReady);
       renderModels();
       if (modelIsReady) {
         view.modelSetup.classList.add("hidden");
-        view.modelState.textContent = `Preparing ${speechEngine === "canary" ? "Canary Flash" : "Whisper small.en"}…`;
-        if (speechEngine === "canary") await native.prepareCanaryModel();
-        else await native.prepareModel();
-        view.modelState.textContent = `${speechEngine === "canary" ? "Canary Flash (experimental)" : "Whisper small.en"} ready`;
+        view.modelState.textContent = `Preparing ${speechEngines[speechEngine].full}…`;
+        await engineCommands[speechEngine].prepare();
+        view.modelState.textContent = `${readyLabel(speechEngine)} ready`;
         await hotkeys.bind(shortcut);
         logEvent("app.ready", `engine=${speechEngine} since_page_start_ms=${Math.round(performance.now())} model_ms=${Math.round(performance.now() - started)}`);
       } else {
