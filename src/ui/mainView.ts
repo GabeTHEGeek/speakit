@@ -84,7 +84,7 @@ export function renderMainView(iconUrl: string) {
           </select>
         </section>
         <section class="settings-card live-preview-card">
-          <div><strong>Live preview</strong><span>Show words in the listening bar while you talk. Canary Flash only.</span></div>
+          <div><strong>Live preview</strong><span>Show words in the listening bar while you talk. Canary Flash and Parakeet.</span></div>
           <input id="live-preview" class="live-preview-toggle" type="checkbox" role="switch" aria-label="Live preview">
         </section>
         <p class="model-note">Only one model is active at a time. Downloaded models remain available offline.</p>

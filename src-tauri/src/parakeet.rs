@@ -129,6 +129,26 @@ pub(crate) async fn download_parakeet_model(app: tauri::AppHandle) -> Result<(),
     Ok(())
 }
 
+/// Live-preview pass: runs only when Parakeet is already loaded and not busy
+/// with another pass, so a preview never delays or queues behind the final
+/// transcription.
+pub(crate) fn try_transcribe_parakeet(samples: &[f32]) -> Result<Option<String>, String> {
+    let Some(model) = PARAKEET_MODEL.get() else {
+        return Ok(None);
+    };
+    let mut guard = match model.try_lock() {
+        Ok(guard) => guard,
+        Err(std::sync::TryLockError::WouldBlock) => return Ok(None),
+        Err(std::sync::TryLockError::Poisoned(_)) => {
+            return Err("Parakeet became unavailable".to_string())
+        }
+    };
+    let result = guard
+        .transcribe_with(samples, &ParakeetParams::default())
+        .map_err(|error| format!("Parakeet transcription failed: {error}"))?;
+    Ok(Some(finalize_transcript_in(&result.text, "auto")))
+}
+
 /// Transcribes in whatever language was spoken. `language` only picks the
 /// cleanup rules: "auto" applies the ones that are safe in every language.
 pub(crate) fn transcribe_parakeet(samples: &[f32], language: &str) -> Result<String, String> {

@@ -208,9 +208,12 @@ pub(crate) async fn transcribe_preview(
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned)
     };
-    if header("speakit-engine").as_deref() != Some("canary") {
-        return Ok(None);
-    }
+    let engine = header("speakit-engine");
+    let parakeet = match engine.as_deref() {
+        Some("canary") => false,
+        Some("parakeet") => true,
+        _ => return Ok(None),
+    };
     let language = dictation_language(header("speakit-language").as_deref());
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
         return Err("Preview audio must be sent as raw bytes".into());
@@ -221,7 +224,11 @@ pub(crate) async fn transcribe_preview(
         return Ok(None);
     }
     tauri::async_runtime::spawn_blocking(move || {
-        crate::canary::try_transcribe_canary(&samples, language)
+        if parakeet {
+            crate::parakeet::try_transcribe_parakeet(&samples)
+        } else {
+            crate::canary::try_transcribe_canary(&samples, language)
+        }
     })
     .await
     .map_err(|e| e.to_string())?

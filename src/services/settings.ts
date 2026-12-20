@@ -53,9 +53,9 @@ export function languageForEngine(engine: SpeechEngine, language: DictationLangu
   return engine === "parakeet" ? "auto" : "en";
 }
 
-/** Live preview re-transcribes while recording, so it needs the fast Canary engine. */
+/** Live preview re-transcribes while recording, so it needs a fast engine: Canary or Parakeet. */
 export function livePreviewAvailable(engine: SpeechEngine) {
-  return engine === "canary";
+  return engine === "canary" || engine === "parakeet";
 }
 
 export const settings = {
