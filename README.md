@@ -27,9 +27,11 @@ No account, subscription, cloud transcription, or paid API is required.
 ## Features
 
 - Canary 180M Flash as the default local engine, with a dictation language picker for English, German, French, and Spanish
+- Optional Parakeet TDT 0.6B v3 engine for 25 European languages, which detects the language you speak
 - Optional Whisper `small.en` engine for English dictation
 - Fast on-device transcription optimized for Apple Silicon
 - Conversational punctuation that breaks up common run-on dictation, recognizes likely questions, and preserves punctuation supplied by the speech model
+- Filler words such as “um,” “uh,” “ähm,” and “euh” are removed in every language, and each dictation starts with a capital and ends with punctuation
 - Spoken punctuation commands including “comma,” “period,” “question mark,” “new line,” and “new paragraph” (English)
 - Customizable global push-to-talk shortcut
 - Background operation after the main window is closed
@@ -47,7 +49,7 @@ No account, subscription, cloud transcription, or paid API is required.
 - Automatic replacement of stale or muted microphone tracks after switching between SpeakIt and a call app
 - Delayed microphone recovery that reuses an in-progress request and retains a late successful connection instead of repeatedly restarting it
 - Invisible audio-host wake-up when macOS suspends microphone reacquisition while SpeakIt is closed or sitting behind another app, with focus returned to the original app
-- Live preview: with Canary Flash, your words appear above the listening waveform while you talk and correct themselves as you keep speaking
+- Live preview: with Canary Flash or Parakeet, your words appear above the listening waveform while you talk and correct themselves as you keep speaking
 - Rapid-repeat dictation: begin the next recording while the previous result finishes processing
 - A built-in diagnostics report for microphone, Accessibility, model, installation, and recent events
 - One separator space after each dictation so consecutive sentences do not run together
@@ -56,7 +58,7 @@ No account, subscription, cloud transcription, or paid API is required.
 
 - macOS 13 or newer
 - Apple Silicon Mac for the current packaged build
-- Approximately 466 MB of disk space for Whisper; Canary Flash optionally adds about 214 MB
+- About 214 MB of disk space for Canary Flash; Parakeet optionally adds about 670 MB and Whisper about 466 MB
 - Microphone permission for recording
 - Accessibility permission for detecting the active app and pasting text
 
@@ -80,7 +82,7 @@ Run SpeakIt from Applications rather than directly from the mounted installer. m
 
 Speak naturally and SpeakIt will conservatively format clear conversational transitions and questions. For exact control, say **“comma,” “period,” “question mark,” “new line,”** or **“new paragraph.”**
 
-With Canary Flash, **Live preview** shows a rough transcript above the waveform while you are still talking. Words can change as SpeakIt hears more of the sentence. Nothing is pasted until you release the shortcut, and the pasted text comes from one final pass over the whole recording. Turn it off under **Speech models → Live preview**. Whisper small.en is too slow to preview, so it shows only the waveform.
+With Canary Flash or Parakeet, **Live preview** shows a rough transcript above the waveform while you are still talking. Words can change as SpeakIt hears more of the sentence. Nothing is pasted until you release the shortcut, and the pasted text comes from one final pass over the whole recording. Turn it off under **Speech models → Live preview**. Whisper small.en is too slow to preview, so it shows only the waveform.
 
 You do not have to wait for the previous transcription to finish before starting another recording. SpeakIt processes completed recordings in order and remembers the target application for each one.
 
@@ -90,7 +92,7 @@ Closing the SpeakIt window keeps dictation active in the background. Click the S
 
 Open the menu at the top left and choose **History** to see your newest five transcriptions. Use **Copy** to put an entry back on the clipboard or **Delete** to remove it from local history. Older entries are replaced automatically. Audio recordings are not saved.
 
-Canary 180M Flash is the default speech engine. Open the top-left menu and choose **Speech models** to install or switch models, see their supported languages, and choose your **Dictation language** (English, German, French, or Spanish). The language applies to Canary Flash; Whisper small.en always transcribes English. Transcription timing and the selected engine are recorded in the local diagnostics log.
+Canary 180M Flash is the default speech engine. Open the top-left menu and choose **Speech models** to install or switch models, see their supported languages, and choose your **Dictation language** (English, German, French, or Spanish). The language applies to Canary Flash; Parakeet detects the language on its own, and Whisper small.en always transcribes English. Transcription timing and the selected engine are recorded in the local diagnostics log.
 
 After automatic paste, SpeakIt clears its dictated text from the clipboard after a short delay. Different content copied in the meantime is left alone. If the paste helper fails, clipboard cleanup is skipped so you can paste manually. Copying an entry manually from history keeps it on the clipboard until you replace it.
 
@@ -121,8 +123,8 @@ Use **Run check** in SpeakIt's System diagnostics section to verify the micropho
 
 SpeakIt is a voice-to-text dictation app for macOS.
 
-- **Languages:** with Canary 180M Flash, the default engine, you can dictate in English, German, French, or Spanish. Choose the language under **Speech models → Dictation language**; it defaults to English. Whisper small.en is English only, so it ignores this setting. SpeakIt transcribes in the chosen language and does not translate.
-- **English-only formatting:** spoken punctuation commands (such as “comma” and “new line”) and conversational punctuation only apply to English. In German, French, and Spanish, SpeakIt keeps the punctuation Canary Flash produces.
+- **Languages:** with Canary 180M Flash, the default engine, you can dictate in English, German, French, or Spanish. Choose the language under **Speech models → Dictation language**; it defaults to English. Whisper small.en is English only, so it ignores this setting. For any other European language, install **Parakeet TDT 0.6B v3**: it understands Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish, and Ukrainian, and picks the language from what you say. SpeakIt transcribes and does not translate.
+- **English-only formatting:** spoken punctuation commands (such as “comma” and “new line”) and conversational punctuation only apply to English. In other languages SpeakIt keeps the punctuation the model produces, removes filler sounds, and makes sure each dictation starts with a capital and ends with punctuation. Words that are fillers in one language but real words in another (such as German “um”) are kept unless the language is known to be English.
 - **Not included:** Google Calendar integration and local note storage.
 
 ## Creator
@@ -132,6 +134,7 @@ SpeakIt was conceived, produced, and created by **Gabriel Pendleton**.
 ## Speech model credits
 
 - Whisper `small.en` is provided by the [whisper.cpp model project](https://huggingface.co/ggerganov/whisper.cpp).
+- Parakeet TDT 0.6B v3 was created by [NVIDIA](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) and is offered under CC-BY-4.0. SpeakIt uses the [community ONNX conversion](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx).
 - Canary 180M Flash was created by [NVIDIA](https://huggingface.co/nvidia/canary-180m-flash) and is offered under CC-BY-4.0. SpeakIt uses the [community ONNX conversion](https://huggingface.co/istupakov/canary-180m-flash-onnx) for local experimental inference.
 
 ## License

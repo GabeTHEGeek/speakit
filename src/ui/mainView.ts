@@ -1,3 +1,5 @@
+import { parakeetLanguages } from "../services/settings";
+
 export type MainView = ReturnType<typeof renderMainView>;
 
 export function renderMainView(iconUrl: string) {
@@ -61,6 +63,11 @@ export function renderMainView(iconUrl: string) {
             <div class="model-details"><div class="model-title"><strong>Canary 180M Flash</strong><span class="recommended-badge">Default</span></div><p>Fast, multilingual dictation with punctuation.</p><div class="language-list"><span>English</span><span>German</span><span>French</span><span>Spanish</span></div></div>
             <div class="model-actions"><small id="canary-state">Checking…</small><button id="select-canary" type="button">Select</button><button id="download-canary" class="hidden" type="button">Download · 214 MB</button></div>
           </article>
+          <article id="parakeet-card" class="model-card">
+            <div class="model-icon">P</div>
+            <div class="model-details"><div class="model-title"><strong>Parakeet TDT 0.6B v3</strong></div><p>25 European languages with punctuation. Detects the language you speak.</p><div class="language-list">${parakeetLanguages.map((language) => `<span>${language}</span>`).join("")}</div></div>
+            <div class="model-actions"><small id="parakeet-state">Checking…</small><button id="select-parakeet" type="button">Select</button><button id="download-parakeet" class="hidden" type="button">Download · 670 MB</button></div>
+          </article>
           <article id="whisper-card" class="model-card">
             <div class="model-icon">W</div>
             <div class="model-details"><div class="model-title"><strong>Whisper small.en</strong></div><p>Dependable English transcription with a larger local model.</p><div class="language-list"><span>English</span></div></div>
@@ -68,7 +75,7 @@ export function renderMainView(iconUrl: string) {
           </article>
         </div>
         <section class="settings-card language-card">
-          <div><strong>Dictation language</strong><span id="language-note">Canary Flash transcribes in this language. Whisper small.en is English only.</span></div>
+          <div><strong>Dictation language</strong><span id="language-note">Canary Flash transcribes in this language. Parakeet detects the language itself. Whisper small.en is English only.</span></div>
           <select id="dictation-language" class="language-select" aria-label="Dictation language">
             <option value="en">English</option>
             <option value="de">German</option>
@@ -77,7 +84,7 @@ export function renderMainView(iconUrl: string) {
           </select>
         </section>
         <section class="settings-card live-preview-card">
-          <div><strong>Live preview</strong><span>Show words in the listening bar while you talk. Canary Flash only.</span></div>
+          <div><strong>Live preview</strong><span>Show words in the listening bar while you talk. Canary Flash and Parakeet.</span></div>
           <input id="live-preview" class="live-preview-toggle" type="checkbox" role="switch" aria-label="Live preview">
         </section>
         <p class="model-note">Only one model is active at a time. Downloaded models remain available offline.</p>
@@ -149,6 +156,10 @@ export function renderMainView(iconUrl: string) {
     modelsView: element<HTMLElement>("#models-view"),
     canaryCard: element<HTMLElement>("#canary-card"),
     whisperCard: element<HTMLElement>("#whisper-card"),
+    parakeetCard: element<HTMLElement>("#parakeet-card"),
+    parakeetState: element<HTMLElement>("#parakeet-state"),
+    selectParakeet: element<HTMLButtonElement>("#select-parakeet"),
+    downloadParakeet: element<HTMLButtonElement>("#download-parakeet"),
     canaryState: element<HTMLElement>("#canary-state"),
     whisperState: element<HTMLElement>("#whisper-state"),
     selectCanary: element<HTMLButtonElement>("#select-canary"),
