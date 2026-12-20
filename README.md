@@ -48,7 +48,7 @@ No account, subscription, cloud transcription, or paid API is required.
 - Automatic recovery when another call app temporarily stalls microphone access
 - Automatic replacement of stale or muted microphone tracks after switching between SpeakIt and a call app
 - Delayed microphone recovery that reuses an in-progress request and retains a late successful connection instead of repeatedly restarting it
-- Invisible audio-host wake-up when macOS suspends microphone reacquisition after the main window is closed, with focus returned to the original app
+- Invisible audio-host wake-up when macOS suspends microphone reacquisition while SpeakIt is closed or sitting behind another app, with focus returned to the original app
 - Live preview: with Canary Flash or Parakeet, your words appear above the listening waveform while you talk and correct themselves as you keep speaking
 - Rapid-repeat dictation: begin the next recording while the previous result finishes processing
 - A built-in diagnostics report for microphone, Accessibility, model, installation, and recent events
@@ -115,7 +115,7 @@ SpeakIt needs two macOS permissions:
 
 If automatic paste stops working, open **System Settings → Privacy & Security → Accessibility**, verify that the installed SpeakIt application is enabled, then restart SpeakIt.
 
-If a call app such as Google Meet is opening, closing, or switching microphones, SpeakIt cancels a stalled recording start instead of remaining frozen. It also detects a stale or muted warmed-up microphone track and requests a fresh one on the next attempt. If macOS suspends that request while SpeakIt's main window is closed, SpeakIt briefly wakes its invisible audio host, reacquires the microphone, and returns focus to the original app. A connection delivered after the first wait times out is retained, and retries reuse the same pending request rather than starting competing microphone requests.
+If a call app such as Google Meet is opening, closing, or switching microphones, SpeakIt cancels a stalled recording start instead of remaining frozen. It also detects a stale or muted warmed-up microphone track and requests a fresh one on the next attempt. If macOS suspends that request while SpeakIt's main window is closed or behind another app, SpeakIt briefly wakes its invisible audio host, reacquires the microphone, restores the window to its previous state, and returns focus to the original app. A connection delivered after the first wait times out is retained, and retries reuse the same pending request rather than starting competing microphone requests.
 
 Use **Run check** in SpeakIt's System diagnostics section to verify the microphone signal, Accessibility status, model installation, app location, and recent event timing. The report can be copied when filing an issue.
 
